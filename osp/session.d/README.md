@@ -25,7 +25,7 @@ installed, so they cost nothing in images without it.
 | Hook | Package | What it sets up |
 |---|---|---|
 | `50-dask-tls.sh` | Dask (`distributed`) | mutual TLS with a certificate made for the session |
-| `50-ray-token.sh` | Ray | token authentication with a token made for the session; Ray older than 2.52 is refused at build |
+| `50-ray-token.sh` | Ray | token authentication with a token made for the session; Ray older than 2.52 gets a warning at build, and the hook does nothing |
 
 Not covered: Dask's dashboard (`0.0.0.0:8787`, no login; it shows tasks and
 logs, and `LocalCluster(dashboard_address=None)` turns it off). Servers that
@@ -37,12 +37,14 @@ is meant to be used safely.
 ## Adding your own
 
 In an image built on app-jupyter, put hooks in a `session.d/` folder beside
-`requirements.txt`. `install.sh` adds them to the image; it refuses a name the
-image already has, and anything that is not valid bash. Name them
+`requirements.txt`. `install.sh` adds them to the image; it warns (and goes
+on) when one replaces a hook the image has, or is not valid bash: a session
+fails to start on a hook that is not. Name them
 `NN-what.sh`: `NN` sets the order (the image's own use `50`; use `60` or more
 to run after them).
 
-A hook must:
+A hook should (nothing enforces this; these are what keep the session's
+users safe):
 
 - **do nothing when its package is absent.** Start with
   `if osp_has_module <python module>; then ... fi` (`osp_has_module` is

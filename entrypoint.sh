@@ -78,7 +78,8 @@ fi
 # definition mounts a home -- a class's per-user directory, a user account's
 # own home -- Python would put its user site (~/.local/lib/python3.14) ahead
 # of the image's packages, for JupyterLab and every kernel: an unvalidated
-# jupyter_server for the server, or a debugpy that brings the debugger back.
+# jupyter_server for the server, or anything else ahead of the image's own.
+# A user's own packages go in an environment of their own (osp-venv, J-21).
 # Set before the hooks, so their own python3 calls ignore it too, and again
 # after them, below, so that neither the image's ENV nor a hook can turn it
 # off. Kernels and terminals inherit it. It is a default, not a barrier: the

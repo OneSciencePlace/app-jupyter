@@ -28,19 +28,19 @@ RUN pip install --no-cache-dir -r requirements.txt
 # own Jupyter image on this one"): install.sh installs its packages,
 # finish-build.sh is its last RUN line -- and this image's, below. The
 # constraints hold the Jupyter server, kernel and transport at the versions
-# just installed, so packages added later cannot move them.
+# just installed; a package that needs others is installed without them,
+# with a warning.
 COPY osp/ /app/osp/
 RUN python3 /app/osp/jupyter_pins.py write /app/osp/constraints.txt
 
-# No debugpy, so no JupyterLab debugger. Once a user turns the debugger on,
-# ipykernel starts debugpy listening on a TCP port on the node's loopback, and
-# it keeps listening after the debugger is turned off again. Any process on the
-# node can then attach to that kernel without a token -- pause it, read its
-# stack and variables -- because loopback is shared between sessions under
-# Apptainer. Without debugpy, ipykernel reports no debugger and JupyterLab
-# hides the button. ipykernel declares debugpy as a dependency but imports it
-# only if present, and any package that depends on ipykernel brings it back:
-# so finish-build.sh removes it, and checks, at the end of every build.
+# debugpy stays (ipykernel's dependency), so JupyterLab offers its debugger
+# (osp-ops plan D-13; until 4.6.3-osp3 this image removed it). Once a user
+# turns the debugger on, ipykernel starts debugpy listening on a TCP port on
+# the node's loopback, and it keeps listening until the kernel restarts. Any
+# process on the node can then attach to that kernel without a token -- pause
+# it, read its stack and variables -- because loopback is shared between
+# sessions under Apptainer. That exposes only the user who turned it on: their
+# choice, explained in the README. finish-build.sh warns that it is there.
 
 # A .sif is read-only and Apptainer runs as the invoking user, so every path
 # Jupyter and its libraries write to has to be somewhere writable. These are
@@ -75,8 +75,11 @@ COPY entrypoint.sh /app/entrypoint.sh
 # made under a restrictive umask yields 0600/0700 files that the runtime user --
 # `docker run --user`, or any user at all under Apptainer -- cannot even read.
 # Git only tracks the exec bit, so this is not something the repo can guarantee.
-# (The kit's files arrive with their modes set.)
-RUN chmod -R a+rX /app && chmod 0755 /app/entrypoint.sh /app/osp/install.sh /app/osp/finish-build.sh
+# (The kit's files arrive with their modes set.) osp-venv: a user's own
+# packages, in an environment of their own (README, "Your own packages").
+RUN chmod -R a+rX /app \
+    && chmod 0755 /app/entrypoint.sh /app/osp/install.sh /app/osp/finish-build.sh /app/osp/osp-venv.sh \
+    && ln -s /app/osp/osp-venv.sh /usr/local/bin/osp-venv
 
 # The notebook root is the caller's working directory: Docker gets it from
 # WORKDIR, Apptainer from wherever the user ran the command.
@@ -92,9 +95,10 @@ RUN cd / && sha256sum app/entrypoint.sh app/web/* app/osp/*.sh app/osp/jupyter_p
         app/osp/constraints.txt app/osp/session.d/*.sh > app/osp/manifest.sha256 \
     && chmod 0644 app/osp/manifest.sha256
 
-# Last: debugpy out, Jupyter versions, Unix socket, pip check, what web/ needs
-# (the kit's check-deps.sh), the files above unchanged, setuid and setgid bits
-# stripped (S-7).
+# Last: setuid and setgid bits stripped (S-7), then warnings for anything
+# amiss -- debugpy, Jupyter versions, the Unix socket, pip check, what web/
+# needs (the kit's check-deps.sh), the files above unchanged. It never fails
+# the build (plan D-13).
 RUN /app/osp/finish-build.sh
 
 WORKDIR /data

@@ -27,6 +27,8 @@ anything you create is saved back to the same place.
 - A private, single-user session, reached through a link that only you have.
 - A terminal inside the browser, for the moments when a notebook is the wrong
   tool.
+- A way to add Python packages of your own during a session (`osp-venv`),
+  where the machine you run on can reach the internet.
 
 Deliberately not included: a scientific software stack. This is the plain
 starting point. Apps built on top of it add whatever their subject needs — the
@@ -55,3 +57,8 @@ run by hand.
 One thing worth knowing: a notebook's saved output is not trusted when you
 reopen it in a new session, so charts and interactive widgets need their cells
 re-run to reappear. The repository's README explains why, and how to change it.
+
+Another: JupyterLab's debugger is there if you want it, but while it is on, and
+until you restart the kernel, other programs on the same machine can connect to
+your notebook and read its variables. Leave it off for work you would not want
+seen.

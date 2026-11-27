@@ -5,14 +5,17 @@
 #   bash test/run.sh ghcr.io/onescienceplace/app-jupyter:sha-<short>
 #
 # 1. Builds test/child/ FROM the image, as the README tells people to: Dask,
-#    Ray, jupyter-console (brings debugpy back) and sudo (setuid), plus a hook
-#    of its own. Checks the build log and the image: debugpy removed, hooks
+#    Ray, jupyter-console (depends on ipykernel, and so on debugpy) and sudo
+#    (setuid), plus a hook of its own. Checks the build log and the image:
+#    debugpy kept and warned about (plan D-13), no other warning, hooks
 #    installed and checked, Ray's version accepted, no setuid files.
 # 2. Starts a session of it (docker run, as uid 1000, the token through the
 #    environment only) and runs test/session-checks.py: as a notebook would
 #    (the hooks' settings, Dask and Ray clusters that work), then as an
 #    outsider without the session's secrets (each refused).
-# 3. With --negative, six builds that must fail, each for its stated reason.
+# 3. With --negative, seven builds that must warn, each with its stated
+#    warning, and still succeed: install.sh and finish-build.sh never fail a
+#    build on their own account (plan D-13).
 #
 # This tests what app-jupyter itself promises (osp/install.sh,
 # osp/finish-build.sh, the session hooks). It is not part B: an image's part B
@@ -55,21 +58,23 @@ else
 fi
 has() { grep -q -- "$1" "$work/build.log"; }
 has "\[install\] session hook 60-test-hook.sh" && report ok "install.sh added the child's hook" || report fail "install.sh added the child's hook"
-has "removed (ipykernel" && report ok "finish-build.sh removed the debugpy pip brought back" || report fail "finish-build.sh removed the debugpy pip brought back"
+has "WARNING: debugpy is installed" && report ok "finish-build.sh warned that debugpy is installed" || report fail "finish-build.sh warned that debugpy is installed"
 has "\[finish\]    50-dask-tls.sh" && has "\[finish\]    50-ray-token.sh" && has "\[finish\]    60-test-hook.sh" \
     && has "\[finish\]    65-tries-user-site.sh" \
     && report ok "finish-build.sh checked all four hooks" || report fail "finish-build.sh checked all four hooks"
 has "files as app-jupyter built them" && report ok "finish-build.sh: app-jupyter's files unchanged" \
     || report fail "finish-build.sh: app-jupyter's files unchanged"
 has "token authentication available" && report ok "finish-build.sh accepted Ray's version" || report fail "finish-build.sh accepted Ray's version"
-has "\[finish\] ok" && report ok "finish-build.sh: ok" || report fail "finish-build.sh: ok"
+nwarn=$(grep -c "finish-build.sh: WARNING" "$work/build.log")
+[ "$nwarn" = 1 ] && has "\[finish\] done, with 1 warning(s)" && report ok "finish-build.sh: no warning but debugpy's" \
+    || { report fail "finish-build.sh: no warning but debugpy's" "$nwarn warnings"; grep "finish-build.sh: WARNING" "$work/build.log" | cut -c1-150; }
 
 img=$(docker run --rm $plat --entrypoint sh "$tag" -c '
     printf "setuid=%s " "$(find / -xdev -type f -perm /6000 | wc -l)"
     pip show debugpy >/dev/null 2>&1 && printf "debugpy=present " || printf "debugpy=absent "
     printf "hooks=%s" "$(ls /app/osp/session.d | tr "\n" ,)"' 2>/dev/null)
 case $img in *"setuid=0 "*) report ok "no setuid/setgid files (sudo stripped)";; *) report fail "no setuid/setgid files" "$img";; esac
-case $img in *"debugpy=absent"*) report ok "debugpy absent";; *) report fail "debugpy absent";; esac
+case $img in *"debugpy=present"*) report ok "debugpy kept";; *) report fail "debugpy kept";; esac
 
 echo "== 2. a session of it"
 case "$(uname -m)" in
@@ -119,28 +124,30 @@ docker rm -f "$name" >/dev/null 2>&1
 fi
 
 if [ "$negative" = --negative ]; then
-    echo "== 3. builds that must fail"
-    neg() {  # what, expected text in the log, Dockerfile body after FROM, [file=content ...]
+    echo "== 3. builds that must warn, and succeed"
+    neg() {  # what, expected warning in the log, Dockerfile body after FROM, [file=content ...]
         local what=$1 expect=$2 body=$3; shift 3
         local d; d=$(mktemp -d "$work/neg.XXXXXX")
         printf 'ARG BASE\nFROM ${BASE}\n%b\n' "$body" > "$d/Dockerfile"
         for f in "$@"; do mkdir -p "$d/$(dirname "${f%%=*}")"; printf '%b\n' "${f#*=}" > "$d/${f%%=*}"; done
-        if docker build $plat ${extra[@]+"${extra[@]}"} --progress plain --build-arg BASE="$base" "$d" > "$d/log" 2>&1; then
-            report fail "refused: $what" "the build succeeded"
+        if ! docker build $plat ${extra[@]+"${extra[@]}"} --progress plain --build-arg BASE="$base" "$d" > "$d/log" 2>&1; then
+            report fail "warned: $what" "the build failed"; tail -5 "$d/log"
         elif grep -qF -- "$expect" "$d/log"; then
-            report ok "refused: $what"
+            report ok "warned: $what"
         else
-            report fail "refused: $what" "failed, but without: $expect"
+            report fail "warned: $what" "built, but without: $expect"
         fi
     }
     std='COPY . /tmp/osp/\nRUN /app/osp/install.sh /tmp/osp\nRUN /app/osp/finish-build.sh'
-    neg "a package that needs another JupyterLab" "install.sh: pip could not install" "$std" "requirements.txt=jupyterlab==4.5.0"
-    neg "a hook named like one of the image's" "already has a hook of that name" "$std" "session.d/50-dask-tls.sh=true"
+    neg "a package that needs another JupyterLab" "install.sh: WARNING: pip could not install" "$std" "requirements.txt=jupyterlab==4.5.0"
+    neg "a hook named like one of the image's" "replaces the image's hook of that name" "$std" "session.d/50-dask-tls.sh=true"
     neg "a hook that is not valid bash" "not valid bash" "$std" "session.d/60-bad.sh=if then fi"
-    neg "pip around install.sh moves a pinned package" "jupyter_pins: tornado is" 'RUN pip install --no-cache-dir tornado==6.5.2\nRUN /app/osp/finish-build.sh'
-    neg "a USER line before finish-build.sh" "must run as root" 'USER 1000\nRUN /app/osp/finish-build.sh'
+    neg "pip around install.sh moves a pinned package" "differ from app-jupyter's" 'RUN pip install --no-cache-dir tornado==6.5.2\nRUN /app/osp/finish-build.sh'
+    neg "a USER line before finish-build.sh" "not running as root" 'USER 1000\nRUN /app/osp/finish-build.sh'
     neg "a replaced entrypoint" "files of app-jupyter were changed" \
         'RUN printf "#!/bin/sh\\nexec jupyter-lab --ip=0.0.0.0\\n" > /app/entrypoint.sh\nRUN /app/osp/finish-build.sh'
+    neg "setuid bits kept (OSP_KEEP_SETUID=1)" "the image fails its validation (part B)" \
+        'COPY . /tmp/osp/\nRUN /app/osp/install.sh /tmp/osp\nRUN OSP_KEEP_SETUID=1 /app/osp/finish-build.sh' "apt.txt=sudo"
 fi
 
 echo
