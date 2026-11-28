@@ -331,3 +331,27 @@ Set `OSP_APP_USER` to change the name option 1 uses.
 `apptainer build` from a local archive needs no root and no fakeroot. Test the
 `.sif` and not just the image, and test it under the run profile:
 read-only-filesystem and small-`/tmp` bugs never show up under `docker run`.
+
+## Testing before a release
+
+On the branch image (`sha-<short>`), then again on the release:
+
+1. This image's own tests, on an amd64 host with Docker, against the Docker
+   image (not the `.sif`); `test/README.md` says what they cover:
+
+   ```bash
+   bash test/run.sh ghcr.io/onescienceplace/app-jupyter:<tag> --negative
+   ```
+
+2. Part B, from an `osp-ops` checkout. Expect one WARN, "the kernel offers
+   no debugger" (debugpy is kept; plan D-13):
+
+   ```bash
+   bash tools/validate.sh app --kind web \
+     --image ghcr.io/onescienceplace/app-jupyter-sif:<tag> \
+     --by "<your name>"
+   ```
+
+After a release, the images built on this one move their `FROM` to the new
+Docker image's digest and repeat their own part B. The order, and what every
+repository runs: `osp-ops` `runbooks/validate-system.md`, "What to run, per repository".
