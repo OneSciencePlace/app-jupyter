@@ -6,9 +6,9 @@ this one" describes, and checks what app-jupyter promises to images built on
 it:
 
 - `osp/install.sh`: packages installed, the child's own hook added;
-- `osp/finish-build.sh`: debugpy removed again (the child's `jupyter-console`
-  brings it back), the hooks checked, Ray's version accepted, setuid bits
-  stripped (the child's `sudo`), app-jupyter's own files unchanged;
+- `osp/finish-build.sh`: debugpy kept, with its warning and no other (plan
+  D-13), the hooks checked, Ray's version accepted, setuid bits stripped (the
+  child's `sudo`), app-jupyter's own files unchanged;
 - the session hooks, in a running session: as a notebook, Dask and Ray
   clusters work with the settings the hooks made (paths only, private files in
   the session directory); as another session, without those secrets, both are
@@ -16,8 +16,10 @@ it:
   its control service without the token);
 - J-20: a hook in the child turns Python's user site back on and plants a
   module there; neither reaches a kernel;
-- with `--negative`, six builds that must fail, each for its stated reason
-  (one replaces app-jupyter's entrypoint).
+- with `--negative`, seven builds that must warn, each with its stated
+  warning, and still succeed (one replaces app-jupyter's entrypoint; one
+  keeps setuid bits with `OSP_KEEP_SETUID=1`): since plan D-13 nothing in
+  `osp/` fails a build on its own account.
 
 Run it on the branch image before a release
 (`ghcr.io/onescienceplace/app-jupyter:sha-<short>`), and whenever

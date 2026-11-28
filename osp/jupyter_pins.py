@@ -4,9 +4,10 @@
   write <file>   at app-jupyter's own build, after its pip install: record the
                  installed versions of the packages below as pip constraints.
                  osp/install.sh installs every image's packages under them.
-  check <file>   at the end of every build (osp/finish-build.sh): fail if any of
-                 them now differs from <file>, if debugpy is installed, or if
-                 ipykernel can find a debugger.
+  check <file>   at the end of every build (osp/finish-build.sh): exit 1,
+                 naming them, if any of them now differs from <file>;
+                 finish-build.sh turns that into a warning. (debugpy is
+                 finish-build.sh's own step 1.)
 
 The packages are the server and the kernel and what carries their traffic:
 what the gate, the Unix socket, the token setting (--IdentityProvider.token=)
@@ -66,16 +67,11 @@ def check(path):
             have = version(name)
             if have != want:
                 problems.append(f"{name} is {have or 'not installed'}, this image needs {want}")
-    if version("debugpy") is not None:
-        problems.append("debugpy is installed (finish-build.sh removes it; was it reinstalled later?)")
-    import ipykernel.debugger  # noqa: E402  after the debugpy check on purpose
-    if ipykernel.debugger._is_debugpy_available:
-        problems.append("ipykernel finds a debugger: JupyterLab would offer it, and it listens on TCP")
     if problems:
         for p in problems:
             print(f"jupyter_pins: {p}", file=sys.stderr)
         sys.exit(1)
-    print("[pins] Jupyter versions as built; no debugger")
+    print("[pins] Jupyter versions as built")
 
 
 if __name__ == "__main__":

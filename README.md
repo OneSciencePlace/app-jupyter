@@ -112,25 +112,46 @@ One consequence: the notebook-signing key is regenerated every session, so
 notebook *trust* does not persist and saved HTML/JS outputs need a re-run to
 render.
 
-**No debugger.** The image removes `debugpy`, so JupyterLab shows no debugger.
-With it, turning the debugger on starts a debug server on a TCP port on the
-node's loopback, and it keeps listening after the debugger is turned off; any
-process on the node could then attach to the kernel without a token.
-ipykernel declares `debugpy` as a dependency but imports it only if it is
-there, and any package that depends on ipykernel installs it again; so
-`osp/finish-build.sh`, the last step of this image's build and of every image
-built on it, removes it and checks that ipykernel finds no debugger.
+**The debugger: know what it exposes.** JupyterLab's debugger is available
+(`debugpy`, ipykernel's dependency, is installed; until `4.6.3-osp3` this
+image removed it). Turning it on starts a debug server on a TCP port on the
+node's loopback, with no login, and it keeps listening after the debugger is
+turned off, until the kernel restarts. Under Apptainer loopback is shared by
+everything on the node, so while it listens any process there -- another
+session, another account -- can attach to that kernel, pause it and read its
+variables. That exposes only the session whose user turned it on, so it is
+their choice; leave it off for work you would not want read, and restart the
+kernel afterwards. `osp/finish-build.sh` prints a warning saying so in every
+build, and the image's validation (part B in `osp-ops`) records it as a
+warning, not a failure.
 
 **No packages from a home directory.** An app definition may mount a home
 directory into the session: a persistent one per student, or a user
 account's own. Python would then load packages installed there
 (`~/.local/lib/python3.14`, from `pip install --user`) ahead of the image's,
 in JupyterLab and every kernel: a different Jupyter Server than the one
-validated, or a `debugpy` that brings the debugger back. So the entrypoint sets
+validated, or anything else ahead of the image's packages. So the entrypoint sets
 `PYTHONNOUSERSITE=1` for JupyterLab, its kernels and terminals, after the
 session hooks, so that neither an image's `ENV` nor a hook turns it off. It
 is a default rather than a barrier: a user's own code can still add a path
-deliberately, affecting only their own session. Packages belong in the image.
+deliberately, affecting only their own session. Packages everyone needs
+belong in the image; a user's own go in an environment of their own (next).
+
+**Your own packages: `osp-venv`.** In a session, run `osp-venv` in a terminal
+(or `!osp-venv` in a notebook). It makes a Python environment that sees the
+image's packages, under `$TMPDIR` (the job directory under the run profile,
+so there is room), and registers it as a kernel, "Python 3 (mine)", for this
+session; `osp-venv <name>` makes another. In a notebook on that kernel,
+`%pip install <package>` installs into it; in a terminal,
+`<environment>/bin/pip install <package>` (`osp-venv` prints the path). The
+environment lasts as long as the job directory, the kernel entry only this
+session. Installing needs network access from the compute node, which many
+compute sites do not give. What you install runs as your session, with no
+more privileges than the image has; a package that starts a server, or
+brings its own debugger, can expose your session to other processes on the
+node, as above. If the app definition archives the whole job directory, the
+environment goes into the archive too: Tapis's archive filter can leave out
+`tmp/`.
 
 **Servers a notebook starts: session hooks.** Some packages start servers when
 a notebook calls them -- Dask's `Client()`, Ray's `ray.init()`. Under Apptainer
@@ -147,8 +168,8 @@ the hooks for both; each does nothing unless its package is installed:
 - `osp/session.d/50-dask-tls.sh`: Dask requires mutual TLS, with a certificate
   made for the session.
 - `osp/session.d/50-ray-token.sh`: Ray requires its token authentication, with
-  a token made for the session; `finish-build.sh` refuses Ray older than 2.52,
-  which has none.
+  a token made for the session; `finish-build.sh` warns about Ray older than
+  2.52, which has none (the hook then does nothing).
 
 They are also the examples to copy: `osp/session.d/README.md` explains why they
 are there, the rules a hook follows, and how to write one for another package,
@@ -208,21 +229,26 @@ above.
 - **`install.sh`** installs `apt.txt`, then `requirements.txt` under
   `/app/osp/constraints.txt`: JupyterLab, Jupyter Server, ipykernel, pyzmq,
   tornado and their plumbing stay at the versions this image was built and
-  validated with. A package that needs other versions of them fails the build
-  with pip's explanation. Python packages go in `requirements.txt`, never in
-  `apt.txt` (apt's would land in the OS's Python, which the kernels do not
-  use). Then it adds the hooks in `session.d/`, refusing a name the image
-  already has.
+  validated with. If a package needs other versions of them, it warns, with
+  pip's explanation, and installs without the constraints: your image then
+  runs Jupyter software this image was not tested with. Python packages go in
+  `requirements.txt`, never in `apt.txt` (apt's would land in the OS's
+  Python, which the kernels do not use). Then it adds the hooks in
+  `session.d/`, warning when one replaces a hook the image has.
 - **`finish-build.sh`** is always the last `RUN` line, as root (no `USER`
-  line before it). It removes `debugpy` again, checks the Jupyter versions,
-  the Unix socket, `pip check`, what the session files need and the session
-  hooks (and that Ray, if installed, is 2.52 or later), checks that this
-  image's own files (the entrypoint, `/app/web/`, `/app/osp/`) are unchanged,
-  and strips setuid and setgid bits (anything `apt.txt` installed included).
-  Add to the image; never replace this image's files. It fails the
-  build, naming the problem, rather than leaving it to a session.
-- **Everything is installed at build time.** A `.sif` is read-only and
-  compute nodes are often offline: `pip install` in a running session fails.
+  line before it). It strips setuid and setgid bits (anything `apt.txt`
+  installed included; `RUN OSP_KEEP_SETUID=1 /app/osp/finish-build.sh` keeps
+  them), then checks the Jupyter versions, the Unix socket, `pip check`, what
+  the session files need and the session hooks (and that Ray, if installed,
+  is 2.52 or later), and that this image's own files (the entrypoint,
+  `/app/web/`, `/app/osp/`) are unchanged. It never fails the build (plan
+  D-13 in `osp-ops`): each problem is a `WARNING` in the build log, and the
+  debugger's is always there. Read them: most mean a session that will not
+  start, or protections your users lose. Setuid files, kept or left, fail the
+  image's validation, so it is not offered on shared-account systems.
+- **Install at build time what everyone needs.** A `.sif` is read-only, and
+  compute nodes are often offline; users can add packages of their own in a
+  session with `osp-venv` (above) where the node has network access.
 - **Your packages may start servers.** Dask and Ray are secured by the
   image's hooks. For anything else that starts a server from a notebook, see
   `osp/session.d/README.md`: write a hook if the package allows it, or say in
@@ -305,3 +331,27 @@ Set `OSP_APP_USER` to change the name option 1 uses.
 `apptainer build` from a local archive needs no root and no fakeroot. Test the
 `.sif` and not just the image, and test it under the run profile:
 read-only-filesystem and small-`/tmp` bugs never show up under `docker run`.
+
+## Testing before a release
+
+On the branch image (`sha-<short>`), then again on the release:
+
+1. This image's own tests, on an amd64 host with Docker, against the Docker
+   image (not the `.sif`); `test/README.md` says what they cover:
+
+   ```bash
+   bash test/run.sh ghcr.io/onescienceplace/app-jupyter:<tag> --negative
+   ```
+
+2. Part B, from an `osp-ops` checkout. Expect one WARN, "the kernel offers
+   no debugger" (debugpy is kept; plan D-13):
+
+   ```bash
+   bash tools/validate.sh app --kind web \
+     --image ghcr.io/onescienceplace/app-jupyter-sif:<tag> \
+     --by "<your name>"
+   ```
+
+After a release, the images built on this one move their `FROM` to the new
+Docker image's digest and repeat their own part B. The order, and what every
+repository runs: `osp-ops` `runbooks/validate-system.md`, "What to run, per repository".
