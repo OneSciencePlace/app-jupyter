@@ -144,8 +144,8 @@ so there is room), and registers it as a kernel, "Python 3 (mine)", for this
 session; `osp-venv <name>` makes another. In a notebook on that kernel,
 `%pip install <package>` installs into it; in a terminal,
 `<environment>/bin/pip install <package>` (`osp-venv` prints the path). The
-environment lasts as long as the job directory, the kernel entry only this
-session. Installing needs network access from the compute node, which many
+environment lasts as long as the job directory (or a persistent home, below),
+the kernel entry only this session. Installing needs network access from the compute node, which many
 compute sites do not give. What you install runs as your session, with no
 more privileges than the image has; a package that starts a server, or
 brings its own debugger, can expose your session to other processes on the
@@ -197,6 +197,25 @@ work: that shows the container every other job directory of the account.
 The notebook root is the caller's working directory — `-v "$PWD:/data"` under
 Docker, and the job directory under Apptainer. Nothing is stored in the image,
 and nothing a user saves outside the working directory survives the session.
+
+**A persistent home.** The run options for a home that lasts between sessions
+are in app-template's `web/README.md` ("A persistent home"):
+`--home <folder>:/home/ospuser --pwd /home/ospuser`, with `TMPDIR` and
+`XDG_CACHE_HOME` in the home. For this image, set `MPLCONFIGDIR` there too
+(`--env MPLCONFIGDIR=/home/ospuser/.osp_tmp/matplotlib`): like the
+cache, its default is a new folder under `$TMPDIR` every session. Then,
+between sessions:
+
+- **Kept:** notebooks and other files in the home; dotfiles (`.bashrc`,
+  `.gitconfig`); the caches; and `osp-venv` environments, which are under
+  `$TMPDIR/osp-venvs/<name>`. Run `osp-venv <name>` again in each new session
+  to get its kernel back: it reuses the environment.
+- **Not kept:** JupyterLab's settings and workspace layout, IPython's history,
+  registered kernels and notebook trust. Jupyter's directories stay in the
+  session's private directory (above), because the runtime directory holds
+  the keys to the session's kernels.
+- **Still ignored:** packages installed with `pip install --user`, which land
+  in `~/.local` (above, "No packages from a home directory").
 
 ## Build your own Jupyter image on this one
 
