@@ -76,7 +76,7 @@ COPY entrypoint.sh /app/entrypoint.sh
 # `docker run --user`, or any user at all under Apptainer -- cannot even read.
 # Git only tracks the exec bit, so this is not something the repo can guarantee.
 # (The kit's files arrive with their modes set.) osp-venv: a user's own
-# packages, in an environment of their own (README, "Your own packages").
+# packages, in an environment of their own (docs/how-it-works.md, "Users' own packages").
 RUN chmod -R a+rX /app \
     && chmod 0755 /app/entrypoint.sh /app/osp/install.sh /app/osp/finish-build.sh /app/osp/osp-venv.sh \
     && ln -s /app/osp/osp-venv.sh /usr/local/bin/osp-venv

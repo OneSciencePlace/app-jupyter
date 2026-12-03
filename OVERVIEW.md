@@ -42,8 +42,12 @@ object detection notebook app is one example.
 - **Through a science gateway**, which handles starting the session and gives
   you the link to open.
 
-It runs unprivileged and uses a single network port, which is what allows it to
-run on shared systems under normal user accounts.
+It runs under an ordinary user account, with no special privileges, and uses a
+single network port, protected by a secret unique to the session.
+
+On some systems, sessions run under an account shared with other users of the
+portal. Each session is kept apart from the others, but they are not separate
+accounts, so do not use these sessions for sensitive data.
 
 ## Getting started
 
@@ -56,7 +60,7 @@ run by hand.
 
 One thing worth knowing: a notebook's saved output is not trusted when you
 reopen it in a new session, so charts and interactive widgets need their cells
-re-run to reappear. The repository's README explains why, and how to change it.
+re-run to reappear. The repository's README explains why.
 
 Another: JupyterLab's debugger is there if you want it, but while it is on, and
 until you restart the kernel, other programs on the same machine can connect to
