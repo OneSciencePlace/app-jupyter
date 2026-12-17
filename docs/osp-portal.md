@@ -117,7 +117,7 @@ it doesn't, is in [how-it-works.md](how-it-works.md#what-a-persistent-home-keeps
 
   | Exit status | Meaning |
   |---|---|
-  | `0` | the user chose **File > Shut Down** |
+  | `0` | the user chose **File > Shut Down** or **End session** |
   | `1` | JupyterLab or the gate died |
   | `143` | the job was canceled (SIGTERM) |
 

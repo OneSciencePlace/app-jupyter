@@ -100,8 +100,9 @@ Once the job is Running and the app has started, a **Connect** button
 appears. Click it. JupyterLab opens in a new browser tab, on the job directory.
 
 - **Closing the tab does not end the session.** Click **Connect** again to get back.
-- **To end it,** choose **File > Shut Down** in JupyterLab. The job then shows
-  Finished, and the notebooks you saved are in its output.
+- **To end it,** choose **End session** in the box at the bottom right, or
+  **File > Shut Down** in JupyterLab. The job then shows Finished, and the
+  notebooks you saved are in its output. The box also shows the time left.
 - **The session also ends** when the job's run time is up, or when you click
   **Terminate Job**.
 

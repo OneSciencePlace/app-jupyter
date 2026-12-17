@@ -122,6 +122,7 @@ To try a persistent home, see [osp-portal.md](osp-portal.md#a-persistent-home).
 | How the session ended | Exit status |
 |---|---|
 | **File > Shut Down** in JupyterLab | `0` |
+| **End session** in the box at the bottom right | `0` |
 | JupyterLab or the gate died or was killed | `1` |
 | `docker stop`, `kill`, or a canceled job (SIGTERM) | `143` |
 | Ctrl+C in the terminal that started it (SIGINT) | `130` |

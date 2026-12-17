@@ -25,7 +25,9 @@ JupyterLab runs with its own token off (`--IdentityProvider.token=`) on
 XSRF checks stay on.
 
 JupyterLab is the session *leader* under the kit's `web/supervise.sh`:
-**File > Shut Down** is a normal log-out and ends the session with status `0`;
+**File > Shut Down** is a normal log-out and ends the session with status `0`,
+as does **End session** in the box the kit adds to the page (the kit's
+`web/README.md`, "Time left and End session");
 JupyterLab or the gate dying ends it with `1`; SIGTERM with `143`.
 
 Two settings matter behind the Satellite proxy and the gate:
