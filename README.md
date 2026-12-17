@@ -49,7 +49,10 @@ Intel or AMD machine.
   directory). Save your work there: the home directory is private to the
   session and starts empty each time.
 - **Closing the tab does not end the session.** Open the link again to get
-  back. **File > Shut Down** ends it.
+  back. **End session** in the box at the bottom right, or **File > Shut
+  Down**, ends it.
+- **The box at the bottom right** shows the session's time left, amber with
+  10 minutes left and red with 2; its arrow shrinks it.
 - **Charts and widgets in a saved notebook need their cells run again** when
   you open it in a new session: Jupyter does not trust output from an earlier
   session, because its signing key is new each time.
